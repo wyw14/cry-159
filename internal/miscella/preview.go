@@ -18,7 +18,12 @@ func (r *Router) Preview(campaignID string, keep int, replacement []model.Segmen
 	if keep < 0 || keep > len(active.Segments) {
 		return model.Route{}, fmt.Errorf("preview keep index %d outside route", keep)
 	}
-	segments := active.Segments[:keep]
+	// Build the preview segments on an independent backing array. Aliasing
+	// active.Segments[:keep] would share the running route's slice, and the
+	// append below could then mutate the live route before the preview is
+	// committed, silently injecting extra valve segments into service.
+	segments := make([]model.Segment, 0, keep+len(replacement))
+	segments = append(segments, active.Segments[:keep]...)
 	segments = append(segments, replacement...)
 	preview, err := model.NewRoute(campaignID, segments, active.CreatedAt)
 	if err != nil {
