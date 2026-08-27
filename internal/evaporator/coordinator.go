@@ -26,16 +26,20 @@ func (c *Coordinator) Run(ctx context.Context, workers []*StageWorker) ([]StageR
 			results <- current.Run(ctx)
 		}()
 	}
-	collected := make([]StageResult, 0, len(workers))
-	for index := 0; index < len(workers); index++ {
-		result := <-results
-		collected = append(collected, result)
-		if result.Err != nil {
-			close(results)
-			return collected, result.Err
-		}
-	}
+	// Wait for every stage to finish before draining. Returning early on the
+	// first error would close the results channel while other goroutines are
+	// still running, panicking them on send ("send on closed channel") and
+	// leaving the remaining stages unconverged. The buffered channel has room
+	// for every worker, so no goroutine blocks on send.
 	group.Wait()
 	close(results)
-	return collected, nil
+	collected := make([]StageResult, 0, len(workers))
+	var firstErr error
+	for result := range results {
+		collected = append(collected, result)
+		if firstErr == nil && result.Err != nil {
+			firstErr = result.Err
+		}
+	}
+	return collected, firstErr
 }
