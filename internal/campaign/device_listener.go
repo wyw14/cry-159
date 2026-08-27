@@ -15,11 +15,17 @@ func NewDeviceJournal() *DeviceJournal {
 	return &DeviceJournal{snapshots: map[string][]extractor.Snapshot{}}
 }
 
+// Listener returns a state machine listener that records the committed
+// snapshot. The transition already passes the committed snapshot, so the
+// listener must not re-enter the state machine (for example by calling
+// machine.Snapshot): doing so while the state machine still held its write
+// lock deadlocked, stalling every subsequent status read and batch advance on
+// the same device until restart.
 func (j *DeviceJournal) Listener(machine *extractor.StateMachine) extractor.Listener {
+	_ = machine
 	return func(snapshot extractor.Snapshot) {
-		committed := machine.Snapshot()
 		j.mu.Lock()
-		j.snapshots[committed.CampaignID] = append(j.snapshots[committed.CampaignID], committed)
+		j.snapshots[snapshot.CampaignID] = append(j.snapshots[snapshot.CampaignID], snapshot)
 		j.mu.Unlock()
 	}
 }

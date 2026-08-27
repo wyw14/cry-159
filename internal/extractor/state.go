@@ -78,10 +78,12 @@ func (m *StateMachine) Transition(next State, campaignID string, now time.Time) 
 	}
 	snapshot := m.snapshot
 	listeners := append([]Listener(nil), m.listeners...)
+	m.mu.Unlock()
+	// Listeners are notified without holding the write lock so they may safely
+	// re-enter the state machine (e.g. to read a snapshot) without deadlocking.
 	for _, listener := range listeners {
 		listener(snapshot)
 	}
-	m.mu.Unlock()
 	return nil
 }
 
