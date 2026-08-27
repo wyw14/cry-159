@@ -68,7 +68,11 @@ func (a *Admission) Execute(ctx context.Context, weight int64, preflight func() 
 	if err := a.Acquire(ctx, weight); err != nil {
 		return err
 	}
+	// Release on every failure path: Acquire already incremented a.used, so a
+	// failing preflight (e.g. dew point self-check) must give the weight back or
+	// subsequent batches never regain admission until the process restarts.
 	if err := preflight(); err != nil {
+		a.Release(weight)
 		return err
 	}
 	if err := run(); err != nil {
